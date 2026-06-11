@@ -1,0 +1,998 @@
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTGAFgSYCrTEP0fqe__8AMveXO0UPdVVtqI2qZ5vplql0kp1gd6bhrz-s_mMGgQIw/pub?gid=1560936890&single=true&output=csv';
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>HRSSC | Live Dashboard FY 2026-27</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --canvas:#07090F;--surface:#0F1423;--card:#131929;--card-hover:#192035;
+  --border:rgba(255,255,255,0.07);
+  --blue:#3B82F6;--blue-dim:rgba(59,130,246,0.15);
+  --emerald:#10B981;--emerald-dim:rgba(16,185,129,0.15);
+  --amber:#F59E0B;--amber-dim:rgba(245,158,11,0.15);
+  --rose:#EF4444;--rose-dim:rgba(239,68,68,0.15);
+  --violet:#8B5CF6;
+  --text-1:#F1F5F9;--text-2:#94A3B8;--text-3:#475569;
+  --radius:16px;--radius-sm:10px;
+}
+html{font-size:14px;-webkit-font-smoothing:antialiased}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--canvas);color:var(--text-1);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(59,130,246,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+.page-wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 24px 48px}
+
+/* ── LOADER ── */
+#loader{position:fixed;inset:0;background:var(--canvas);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 0.5s}
+#loader.hidden{opacity:0;pointer-events:none}
+.loader-logo{width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,var(--blue),var(--violet));display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#fff;animation:pulse-logo 1.5s ease-in-out infinite}
+@keyframes pulse-logo{0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,0.4)}50%{box-shadow:0 0 0 20px rgba(59,130,246,0)}}
+.loader-text{font-size:0.85rem;color:var(--text-3);text-transform:uppercase;letter-spacing:0.14em;font-weight:600}
+.loader-bar-wrap{width:200px;height:3px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden}
+.loader-bar{height:100%;background:linear-gradient(90deg,var(--blue),var(--violet));border-radius:2px;width:0;transition:width 0.4s ease}
+#loader-status{font-size:0.68rem;color:var(--text-3);margin-top:-8px}
+
+/* ── HEADER ── */
+.header{display:flex;align-items:center;justify-content:space-between;padding:20px 0 16px;border-bottom:1px solid var(--border);margin-bottom:28px;position:sticky;top:0;z-index:100;background:rgba(7,9,15,0.92);backdrop-filter:blur(12px)}
+.header-left{display:flex;align-items:center;gap:16px}
+.header-logo{width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,var(--blue),var(--violet));display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;flex-shrink:0}
+.header-title h1{font-size:1.2rem;font-weight:800;letter-spacing:-0.02em;background:linear-gradient(90deg,#F1F5F9 0%,#94A3B8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.header-title p{font-size:0.68rem;font-weight:500;color:var(--text-3);text-transform:uppercase;letter-spacing:0.12em;margin-top:2px}
+.header-right{display:flex;align-items:center;gap:14px}
+.confidential-badge{padding:5px 12px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#FCA5A5;font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.12em}
+.live-badge{padding:5px 12px;border-radius:6px;background:var(--emerald-dim);border:1px solid rgba(16,185,129,0.3);color:#6EE7B7;font-size:0.62rem;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer;transition:all 0.2s}
+.live-badge:hover{background:rgba(16,185,129,0.2)}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--emerald);animation:pulse-dot 1.8s ease-in-out infinite}
+@keyframes pulse-dot{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0.6)}50%{box-shadow:0 0 0 5px rgba(16,185,129,0)}}
+.header-meta{text-align:right}
+.header-meta .clock{font-size:1rem;font-weight:700;color:var(--text-1);font-variant-numeric:tabular-nums;letter-spacing:0.02em}
+.header-meta .updated{font-size:0.66rem;color:var(--text-3);margin-top:2px;text-transform:uppercase;letter-spacing:0.08em}
+#refresh-countdown{font-size:0.62rem;color:var(--text-3);margin-top:2px}
+
+/* ── SECTION HEADINGS ── */
+.section-heading{display:flex;align-items:center;gap:12px;margin:28px 0 14px}
+.section-heading::before{content:'';width:4px;height:22px;border-radius:2px;background:linear-gradient(180deg,var(--blue),var(--violet));flex-shrink:0}
+.section-heading h2{font-size:0.75rem;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:0.14em}
+.pill{padding:2px 10px;border-radius:20px;background:var(--blue-dim);border:1px solid rgba(59,130,246,0.25);font-size:0.63rem;font-weight:600;color:var(--blue);text-transform:uppercase;letter-spacing:0.08em}
+
+/* ── KPI STRIP ── */
+.kpi-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:4px}
+.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px 18px 18px;position:relative;overflow:hidden;cursor:default;transition:transform 0.22s,box-shadow 0.22s,background 0.22s}
+.kpi-card:hover{transform:translateY(-4px);background:var(--card-hover)}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;border-radius:0}
+.kpi-card.c-blue::before{background:var(--blue);box-shadow:0 0 12px var(--blue)}
+.kpi-card.c-emerald::before{background:var(--emerald);box-shadow:0 0 12px var(--emerald)}
+.kpi-card.c-violet::before{background:var(--violet);box-shadow:0 0 12px var(--violet)}
+.kpi-card.c-amber::before{background:var(--amber);box-shadow:0 0 12px var(--amber)}
+.kpi-card.c-green::before{background:var(--emerald);box-shadow:0 0 12px var(--emerald)}
+.kpi-card.c-rose::before{background:var(--rose);box-shadow:0 0 12px var(--rose)}
+.kpi-card:hover.c-blue{box-shadow:0 8px 32px rgba(59,130,246,0.2)}
+.kpi-card:hover.c-emerald,.kpi-card:hover.c-green{box-shadow:0 8px 32px rgba(16,185,129,0.2)}
+.kpi-card:hover.c-violet{box-shadow:0 8px 32px rgba(139,92,246,0.2)}
+.kpi-card:hover.c-amber{box-shadow:0 8px 32px rgba(245,158,11,0.2)}
+.kpi-card:hover.c-rose{box-shadow:0 8px 32px rgba(239,68,68,0.2)}
+.kpi-glow{position:absolute;top:-20px;right:-20px;width:80px;height:80px;border-radius:50%;opacity:0.06}
+.c-blue .kpi-glow{background:var(--blue)}
+.c-emerald .kpi-glow,.c-green .kpi-glow{background:var(--emerald)}
+.c-violet .kpi-glow{background:var(--violet)}
+.c-amber .kpi-glow{background:var(--amber)}
+.c-rose .kpi-glow{background:var(--rose)}
+.kpi-icon{font-size:1.4rem;margin-bottom:10px;display:block}
+.kpi-value{font-size:1.85rem;font-weight:900;letter-spacing:-0.03em;line-height:1;margin-bottom:5px;font-variant-numeric:tabular-nums;transition:all 0.4s}
+.c-blue .kpi-value{color:#93C5FD}
+.c-emerald .kpi-value,.c-green .kpi-value{color:#6EE7B7}
+.c-violet .kpi-value{color:#C4B5FD}
+.c-amber .kpi-value{color:#FCD34D}
+.c-rose .kpi-value{color:#FCA5A5}
+.kpi-label{font-size:0.70rem;font-weight:700;color:var(--text-1);margin-bottom:3px;text-transform:uppercase;letter-spacing:0.08em}
+.kpi-sub{font-size:0.66rem;color:var(--text-3)}
+.mini-arc-wrap{position:absolute;bottom:14px;right:14px;width:38px;height:38px}
+.pulse-badge{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 8px;border-radius:20px;background:var(--rose-dim);border:1px solid rgba(239,68,68,0.3);font-size:0.61rem;font-weight:600;color:#FCA5A5}
+.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--rose);animation:pulse-dot 1.5s ease-in-out infinite}
+
+/* ── GRIDS ── */
+.main-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-bottom:16px}
+.bottom-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px 22px 18px;backdrop-filter:blur(10px);transition:box-shadow 0.2s}
+.chart-card:hover{box-shadow:0 4px 24px rgba(0,0,0,0.3)}
+.chart-card-title{font-size:0.71rem;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:0.12em;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between}
+.count-chip{font-size:0.63rem;font-weight:600;color:var(--blue);background:var(--blue-dim);border:1px solid rgba(59,130,246,0.2);padding:2px 8px;border-radius:12px;letter-spacing:0.04em}
+.chart-wrap{position:relative}
+
+/* ── STAT ROWS ── */
+.stat-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+.stat-row:last-child{margin-bottom:0}
+.stat-row-label{font-size:0.70rem;color:var(--text-2);font-weight:500;min-width:90px}
+.stat-row-bar-wrap{flex:1;margin:0 12px;height:4px;background:rgba(255,255,255,0.07);border-radius:3px;overflow:hidden}
+.stat-row-bar{height:100%;border-radius:3px;transition:width 1.4s ease;width:0}
+.stat-row-val{font-size:0.70rem;font-weight:700;color:var(--text-1);min-width:28px;text-align:right}
+
+/* ── SUMMARY BAR ── */
+.summary-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:4px}
+.summary-item{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.summary-item .s-label{font-size:0.63rem;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.1em}
+.summary-item .s-val{font-size:1.2rem;font-weight:800;letter-spacing:-0.02em;transition:all 0.4s}
+.summary-item .s-sub{font-size:0.65rem;color:var(--text-3)}
+
+/* ── TABLE ── */
+.filter-bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.filter-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--card);color:var(--text-2);font-size:0.70rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.18s;text-transform:uppercase;letter-spacing:0.08em}
+.filter-btn:hover{border-color:var(--blue);color:var(--blue)}
+.filter-btn.active{background:var(--blue-dim);border-color:rgba(59,130,246,0.4);color:var(--blue)}
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.data-table{width:100%;border-collapse:collapse;font-size:0.71rem}
+.data-table th{background:rgba(255,255,255,0.04);padding:10px 14px;text-align:left;font-size:0.63rem;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:0.1em;border-bottom:1px solid var(--border)}
+.data-table td{padding:11px 14px;border-bottom:1px solid rgba(255,255,255,0.04);color:var(--text-2);vertical-align:middle;transition:background 0.15s}
+.data-table tr:hover td{background:rgba(59,130,246,0.05)}
+.data-table tr.risk-row td{background:rgba(245,158,11,0.05)}
+.data-table tr.risk-row:hover td{background:rgba(245,158,11,0.09)}
+.data-table td.co-name{color:var(--text-1);font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:0.60rem;font-weight:700;letter-spacing:0.06em;white-space:nowrap}
+.badge-delayed{background:var(--rose-dim);border:1px solid rgba(239,68,68,0.3);color:#FCA5A5}
+.badge-pending{background:var(--amber-dim);border:1px solid rgba(245,158,11,0.3);color:#FCD34D}
+.badge-live{background:var(--emerald-dim);border:1px solid rgba(16,185,129,0.3);color:#6EE7B7}
+.no-data{text-align:center;padding:32px;color:var(--text-3);font-size:0.78rem}
+
+/* ── ERROR BANNER ── */
+.error-banner{background:var(--rose-dim);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-sm);padding:14px 18px;margin-bottom:20px;font-size:0.76rem;color:#FCA5A5;display:none;align-items:center;gap:10px}
+.error-banner.show{display:flex}
+
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:var(--canvas)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+@media(max-width:1100px){.kpi-strip{grid-template-columns:repeat(3,1fr)}.main-grid{grid-template-columns:1fr}.bottom-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">H</div>
+  <div class="loader-text">Connecting to Live Data</div>
+  <div class="loader-bar-wrap"><div class="loader-bar" id="loaderBar"></div></div>
+  <div id="loader-status">Fetching Google Sheets…</div>
+</div>
+
+<div class="page-wrap">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-left">
+      <div class="header-logo">H</div>
+      <div class="header-title">
+        <h1>HRSSC &nbsp;|&nbsp; Implementation Tracker — FY 2026-27</h1>
+        <p>HR Shared Services Center &nbsp;·&nbsp; Live Executive Dashboard</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="confidential-badge">🔒 Confidential — CEO / CBO Review</div>
+      <div class="live-badge" onclick="refreshData()" title="Click to refresh now">
+        <span class="live-dot"></span>LIVE DATA
+      </div>
+      <div class="header-meta">
+        <div class="clock" id="clock">--:--:--</div>
+        <div class="updated" id="last-fetched">Fetching…</div>
+        <div id="refresh-countdown"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ERROR BANNER -->
+  <div class="error-banner" id="errorBanner">
+    ⚠️ <span id="errorMsg">Could not reach Google Sheets. Showing last loaded data.</span>
+  </div>
+
+  <!-- KPI SECTION -->
+  <div class="section-heading">
+    <h2>Key Performance Indicators</h2>
+    <span class="pill" id="kpi-pill">Loading…</span>
+  </div>
+  <div class="kpi-strip">
+    <div class="kpi-card c-blue">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">🏢</span>
+      <div class="kpi-value" id="kpi-total">—</div>
+      <div class="kpi-label">Total Implementations</div>
+      <div class="kpi-sub">FY 2026-27 Pipeline</div>
+    </div>
+    <div class="kpi-card c-emerald">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">💰</span>
+      <div class="kpi-value" id="kpi-adv">—</div>
+      <div class="kpi-label">Total ADV Revenue</div>
+      <div class="kpi-sub">ADV + One-Time Fees</div>
+    </div>
+    <div class="kpi-card c-violet">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">🎯</span>
+      <div class="kpi-value" id="kpi-crm">—</div>
+      <div class="kpi-label">CRM Revenue (Gross)</div>
+      <div class="kpi-sub">With One-Time Fees</div>
+    </div>
+    <div class="kpi-card c-amber" style="padding-right:62px">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">✅</span>
+      <div class="kpi-value" id="kpi-billing">—</div>
+      <div class="kpi-label">Billing Activated</div>
+      <div class="kpi-sub" id="kpi-billing-sub">—</div>
+      <div class="mini-arc-wrap"><canvas id="miniArc"></canvas></div>
+    </div>
+    <div class="kpi-card c-green">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">⚡</span>
+      <div class="kpi-value" id="kpi-ontrack">—</div>
+      <div class="kpi-label">On Track</div>
+      <div class="kpi-sub" id="kpi-ontrack-sub">—</div>
+    </div>
+    <div class="kpi-card c-rose">
+      <div class="kpi-glow"></div>
+      <span class="kpi-icon">⚠️</span>
+      <div class="kpi-value" id="kpi-delayed">—</div>
+      <div class="kpi-label">Delayed Projects</div>
+      <div class="kpi-sub">Revenue at Risk</div>
+      <div class="pulse-badge"><span class="pulse-dot"></span><span id="kpi-risk-amt">Calculating…</span></div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="section-heading">
+    <h2>Pipeline Analytics</h2>
+    <span class="pill" id="pipeline-pill">Live</span>
+  </div>
+  <div class="main-grid">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="chart-card">
+        <div class="chart-card-title">Monthly Go-Live Pipeline <span class="count-chip" id="golive-chip">Apr–Sep 2026</span></div>
+        <div class="chart-wrap" style="height:210px"><canvas id="goLiveChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">Revenue by Region <span class="count-chip">ADV + One-Time</span></div>
+        <div class="chart-wrap" style="height:130px"><canvas id="regionChart"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-card" style="display:flex;flex-direction:column">
+      <div class="chart-card-title">Segment Distribution <span class="count-chip" id="seg-chip">—</span></div>
+      <div class="chart-wrap" style="height:230px"><canvas id="segmentChart"></canvas></div>
+      <div style="margin-top:16px" id="segBars"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM GRID -->
+  <div class="bottom-grid">
+    <div class="chart-card">
+      <div class="chart-card-title">MSA Status Breakdown</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="msaChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-title">Top BUH Revenue Contributors</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="buhChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-title">Deal Type & Channel Mix</div>
+      <div class="chart-wrap" style="height:130px"><canvas id="dealTypeChart"></canvas></div>
+      <div style="margin-top:14px" id="dealBars"></div>
+    </div>
+  </div>
+
+  <!-- IMPLEMENTATION STATUS -->
+  <div class="section-heading">
+    <h2>Implementation Status Overview</h2>
+    <span class="pill" id="impl-pill">Live</span>
+  </div>
+  <div class="summary-bar">
+    <div class="summary-item">
+      <div class="s-label">Total Under Implementation</div>
+      <div class="s-val" id="s-total" style="color:#93C5FD">—</div>
+      <div class="s-sub">FY 2026-27 Active Pipeline</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">Recurring Deals</div>
+      <div class="s-val" id="s-recurring" style="color:#6EE7B7">—</div>
+      <div class="s-sub" id="s-recurring-sub">—</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">Integrated Clients</div>
+      <div class="s-val" id="s-integrated" style="color:#FCD34D">—</div>
+      <div class="s-sub" id="s-integrated-sub">—</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">Billing Pending</div>
+      <div class="s-val" id="s-pending" style="color:#FCA5A5">—</div>
+      <div class="s-sub">Awaiting first billing cycle</div>
+    </div>
+  </div>
+
+  <!-- DEAL STRUCTURE -->
+  <div class="section-heading" style="margin-top:28px">
+    <h2>Deal Structure Summary</h2>
+  </div>
+  <div class="summary-bar">
+    <div class="summary-item">
+      <div class="s-label">Won (MSA Signed)</div>
+      <div class="s-val" id="s-msa" style="color:#6EE7B7">—</div>
+      <div class="s-sub" id="s-msa-sub">—</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">Won (LOI / PO Signed)</div>
+      <div class="s-val" id="s-loi" style="color:#93C5FD">—</div>
+      <div class="s-sub">Committed pipeline</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">Email Confirmation</div>
+      <div class="s-val" id="s-email" style="color:#FCD34D">—</div>
+      <div class="s-sub">Awaiting formal MSA</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">North Region Share</div>
+      <div class="s-val" id="s-north" style="color:#C4B5FD">—</div>
+      <div class="s-sub" id="s-north-sub">—</div>
+    </div>
+  </div>
+
+  <!-- AT-RISK TABLE -->
+  <div class="section-heading" style="margin-top:28px">
+    <h2>Delayed &amp; At-Risk Projects</h2>
+    <span class="pill">Revenue Exposure</span>
+  </div>
+  <div>
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="delayed">🔴 Delayed</button>
+      <button class="filter-btn" data-filter="pending">🟡 Billing Pending</button>
+      <button class="filter-btn" data-filter="live">🟢 Live</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Company</th><th>Segment</th><th>Region</th>
+            <th>BUH / Manager</th><th>Delay (Mo)</th><th>ADV Revenue</th>
+            <th>Billing</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="riskTableBody"><tr><td colspan="9" class="no-data">Loading live data…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /page-wrap -->
+
+<script>
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTGAFgSYCrTEP0fqe__8AMveXO0UPdVVtqI2qZ5vplql0kp1gd6bhrz-s_mMGgQIw/pub?gid=1560936890&single=true&output=csv';
+const REFRESH_INTERVAL = 60; // seconds
+let charts = {};
+let miniArcChart = null;
+let countdown = REFRESH_INTERVAL;
+let countdownTimer = null;
+let currentFilter = 'all';
+let allRows = [];
+
+/* ============================================================
+   CLOCK
+   ============================================================ */
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ============================================================
+   LOADER PROGRESS
+   ============================================================ */
+function setLoaderProgress(pct, msg) {
+  document.getElementById('loaderBar').style.width = pct + '%';
+  document.getElementById('loader-status').textContent = msg;
+}
+
+function hideLoader() {
+  const l = document.getElementById('loader');
+  l.classList.add('hidden');
+  setTimeout(() => l.style.display = 'none', 600);
+}
+
+/* ============================================================
+   COUNTDOWN TIMER
+   ============================================================ */
+function startCountdown() {
+  clearInterval(countdownTimer);
+  countdown = REFRESH_INTERVAL;
+  countdownTimer = setInterval(() => {
+    countdown--;
+    const el = document.getElementById('refresh-countdown');
+    if (el) el.textContent = `Auto-refresh in ${countdown}s`;
+    if (countdown <= 0) { refreshData(); }
+  }, 1000);
+}
+
+/* ============================================================
+   CHART DEFAULTS
+   ============================================================ */
+Chart.defaults.color = '#64748B';
+Chart.defaults.font.family = "'Inter', system-ui";
+const TT = {
+  backgroundColor:'#1E293B', titleColor:'#F1F5F9', bodyColor:'#94A3B8',
+  borderColor:'rgba(255,255,255,0.1)', borderWidth:1, padding:10, cornerRadius:8
+};
+
+/* ============================================================
+   HELPER: parse Excel serial date → "MMM-YY" label
+   ============================================================ */
+function excelSerialToMonthKey(serial) {
+  if (!serial || isNaN(serial)) return null;
+  const s = parseFloat(serial);
+  if (s < 40000 || s > 50000) return null;
+  const date = new Date(Math.round((s - 25569) * 86400 * 1000));
+  return date.toLocaleString('en-IN', { month:'short', year:'2-digit' });
+}
+
+/* ============================================================
+   HELPER: format revenue
+   ============================================================ */
+function fmtRev(v) {
+  const n = parseFloat(v) || 0;
+  if (n === 0) return { text: '—', cls: '' };
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  let s;
+  if (abs >= 10000000) s = `${sign}₹${(abs/10000000).toFixed(2)}Cr`;
+  else if (abs >= 100000) s = `${sign}₹${(abs/100000).toFixed(2)}L`;
+  else s = `${sign}₹${abs.toLocaleString('en-IN')}`;
+  return { text: s, cls: n < 0 ? 'style="color:#FCA5A5;font-weight:700"' : 'style="color:#6EE7B7;font-weight:700"' };
+}
+
+function fmtCr(n) {
+  if (n >= 10000000) return '₹' + (n/10000000).toFixed(2) + ' Cr';
+  if (n >= 100000)   return '₹' + (n/100000).toFixed(2) + 'L';
+  return '₹' + n.toLocaleString('en-IN');
+}
+
+/* ============================================================
+   ANIMATE COUNT-UP
+   ============================================================ */
+function countUp(el, endVal, prefix='', suffix='', isFloat=false, dur=1200) {
+  if (!el) return;
+  const start = performance.now();
+  function frame(now) {
+    const p = Math.min((now - start) / dur, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const v = isFloat ? (ease * endVal).toFixed(2) : Math.floor(ease * endVal);
+    el.textContent = prefix + v + suffix;
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   BUILD STAT BARS HTML
+   ============================================================ */
+function buildStatBars(items) {
+  const max = Math.max(...items.map(i => i.val));
+  return items.map(i => `
+    <div class="stat-row">
+      <span class="stat-row-label">${i.label}</span>
+      <div class="stat-row-bar-wrap"><div class="stat-row-bar" data-width="${(i.val/max*100).toFixed(1)}" style="background:${i.color};width:0"></div></div>
+      <span class="stat-row-val" style="color:${i.color}">${i.val}</span>
+    </div>`).join('');
+}
+
+function animateBars() {
+  document.querySelectorAll('.stat-row-bar[data-width]').forEach(b => {
+    b.style.width = b.dataset.width + '%';
+  });
+}
+
+/* ============================================================
+   DESTROY & RECREATE CHART
+   ============================================================ */
+function makeChart(id, config) {
+  if (charts[id]) { charts[id].destroy(); }
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), config);
+}
+
+/* ============================================================
+   MINI ARC
+   ============================================================ */
+function updateMiniArc(yes, total) {
+  if (miniArcChart) { miniArcChart.destroy(); }
+  const ctx = document.getElementById('miniArc');
+  if (!ctx) return;
+  miniArcChart = new Chart(ctx.getContext('2d'), {
+    type: 'doughnut',
+    data: { datasets: [{ data:[yes, total-yes], backgroundColor:['#F59E0B','rgba(255,255,255,0.07)'], borderWidth:0 }] },
+    options: { responsive:true, maintainAspectRatio:false, cutout:'72%',
+      plugins:{ legend:{display:false}, tooltip:{enabled:false} },
+      animation:{ duration:1000, easing:'easeOutQuart' } }
+  });
+}
+
+/* ============================================================
+   PROCESS CSV DATA
+   ============================================================ */
+function processData(rows) {
+  // Column indices (0-based) from the COMPLIANCE FY26-27 sheet:
+  // 0:Sno, 1:CRM_ID, 2:Company, 3:Group, 4:Segment, 5:CostCenter, 6:NewHiring,
+  // 7:Region, 8:Integrated, 9:DealType, 10:NBD_PE, 11:SalesLeader, 12:MSA_Status,
+  // 13:BUH, 14:DateAllotment, 15:HeadCount, 16:13thMonth, 17:MonthlyFee,
+  // 18:ADV_MSA, 19:OneFee_MSA, 20:ADV_ONETIME, 21:CRM_ADV,
+  // 22:ExpGoLive, 23:ActualGoLive, 24:DelayMonth, 25:ReasonDelay,
+  // 26:LossRevenue, 27:BillingStatus, 28:BillingRemarks, 29:ActualBilling, 30:Remarks
+
+  const C = {
+    company: 2, segment: 4, region: 7, integrated: 8, dealType: 9,
+    nbdPe: 10, msaStatus: 12, buh: 13,
+    adv: 20, crm: 21, expGoLive: 22, actualGoLive: 23,
+    delay: 24, reasonDelay: 25, lossRev: 26, billing: 27
+  };
+
+  // Filter valid data rows (skip header-like rows)
+  const data = rows.filter(r => {
+    const sno = r[0];
+    return sno && !isNaN(parseFloat(sno)) && r[C.company] && r[C.company].trim();
+  });
+
+  if (data.length === 0) return null;
+
+  const total = data.length;
+
+  // Revenue
+  let totalAdv = 0, totalCrm = 0;
+  data.forEach(r => {
+    totalAdv += parseFloat(r[C.adv]) || 0;
+    totalCrm += parseFloat(r[C.crm]) || 0;
+  });
+
+  // Billing
+  const billingYes = data.filter(r => (r[C.billing]||'').trim().toUpperCase() === 'YES').length;
+  const billingNo  = total - billingYes;
+
+  // Segments
+  const segCount = {};
+  data.forEach(r => { const s = (r[C.segment]||'').trim(); segCount[s] = (segCount[s]||0)+1; });
+
+  // Regions
+  const regCount = {}, regRev = {};
+  data.forEach(r => {
+    const rg = (r[C.region]||'').trim();
+    regCount[rg] = (regCount[rg]||0)+1;
+    regRev[rg] = (regRev[rg]||0) + (parseFloat(r[C.adv])||0);
+  });
+
+  // NBD/PE/Partner
+  const channelCount = {};
+  data.forEach(r => { const c=(r[C.nbdPe]||'').trim(); channelCount[c]=(channelCount[c]||0)+1; });
+
+  // MSA Status
+  const msaCount = {};
+  data.forEach(r => { const m=(r[C.msaStatus]||'').trim(); msaCount[m]=(msaCount[m]||0)+1; });
+
+  // Integrated/Independent
+  const intCount = {};
+  data.forEach(r => { const i=(r[C.integrated]||'').trim(); intCount[i]=(intCount[i]||0)+1; });
+
+  // Deal type
+  const dealCount = {};
+  data.forEach(r => { const d=(r[C.dealType]||'').trim(); dealCount[d]=(dealCount[d]||0)+1; });
+
+  // Go-live by month
+  const goLiveMonths = {};
+  data.forEach(r => {
+    const m = excelSerialToMonthKey(r[C.actualGoLive]);
+    if (m) goLiveMonths[m] = (goLiveMonths[m]||0)+1;
+  });
+
+  // BUH revenue
+  const buhRev = {};
+  data.forEach(r => {
+    const b = (r[C.buh]||'').trim();
+    if (b) buhRev[b] = (buhRev[b]||0) + (parseFloat(r[C.adv])||0);
+  });
+
+  // Delayed projects (delay != 0 or billing = No with revenue)
+  const delayed = data.filter(r => {
+    const d = parseFloat(r[C.delay]) || 0;
+    return d !== 0;
+  });
+
+  // At-risk rows for table
+  allRows = data.map(r => ({
+    company:  r[C.company] || '—',
+    segment:  r[C.segment] || '—',
+    region:   r[C.region]  || '—',
+    buh:      r[C.buh]     || '—',
+    delay:    parseFloat(r[C.delay]) || 0,
+    adv:      parseFloat(r[C.adv])  || 0,
+    loss:     parseFloat(r[C.lossRev]) || 0,
+    reason:   r[C.reasonDelay] || '—',
+    billing:  (r[C.billing]||'').trim().toUpperCase(),
+    msa:      r[C.msaStatus] || '—',
+    status:   (parseFloat(r[C.delay])||0) !== 0 ? 'delayed'
+              : (r[C.billing]||'').trim().toUpperCase() === 'YES' ? 'live' : 'pending',
+  }));
+
+  // On-track = no delay + billing yes OR active without delay
+  const onTrack = data.filter(r => (parseFloat(r[C.delay])||0) === 0 && (r[C.billing]||'').trim().toUpperCase() === 'YES').length;
+
+  // Revenue at risk
+  const riskAmt = delayed.reduce((s,r) => s + Math.abs(parseFloat(r[C.lossRev])||0), 0);
+
+  return {
+    total, totalAdv, totalCrm, billingYes, billingNo,
+    segCount, regCount, regRev, channelCount, msaCount, intCount, dealCount,
+    goLiveMonths, buhRev, delayed: delayed.length, onTrack, riskAmt
+  };
+}
+
+/* ============================================================
+   RENDER EVERYTHING
+   ============================================================ */
+function renderDashboard(d) {
+  if (!d) return;
+
+  // ── KPIs ──
+  document.getElementById('kpi-pill').textContent = d.total + ' Projects';
+  document.getElementById('pipeline-pill').textContent = d.total + ' Active';
+  document.getElementById('seg-chip').textContent = d.total + ' Deals';
+  document.getElementById('impl-pill').textContent = d.total + ' Projects';
+
+  countUp(document.getElementById('kpi-total'), d.total);
+  const advCr = d.totalAdv / 10000000;
+  countUp(document.getElementById('kpi-adv'), advCr, '₹', ' Cr', true);
+  const crmCr = d.totalCrm / 10000000;
+  countUp(document.getElementById('kpi-crm'), crmCr, '₹', ' Cr', true);
+  countUp(document.getElementById('kpi-billing'), d.billingYes, '', '/'+d.total);
+  document.getElementById('kpi-billing-sub').textContent = ((d.billingYes/d.total)*100).toFixed(1)+'% Conversion Rate';
+  countUp(document.getElementById('kpi-ontrack'), d.onTrack);
+  document.getElementById('kpi-ontrack-sub').textContent = ((d.onTrack/d.total)*100).toFixed(1)+'% of Pipeline';
+  countUp(document.getElementById('kpi-delayed'), d.delayed);
+  document.getElementById('kpi-risk-amt').textContent = fmtCr(d.riskAmt) + ' Exposure';
+
+  updateMiniArc(d.billingYes, d.total);
+
+  // ── Summary bar ──
+  document.getElementById('s-total').textContent = d.total;
+  const recurring = d.dealCount['Recurring'] || 0;
+  document.getElementById('s-recurring').textContent = recurring;
+  document.getElementById('s-recurring-sub').textContent = ((recurring/d.total)*100).toFixed(1)+'% of pipeline';
+  const integrated = d.intCount['Integrated'] || 0;
+  document.getElementById('s-integrated').textContent = integrated;
+  document.getElementById('s-integrated-sub').textContent = 'vs '+(d.intCount['Independent']||0)+' Independent';
+  document.getElementById('s-pending').textContent = d.billingNo;
+
+  // ── Deal structure ──
+  const msaSigned = d.msaCount['Won (MSA Signed)'] || 0;
+  document.getElementById('s-msa').textContent = msaSigned;
+  document.getElementById('s-msa-sub').textContent = ((msaSigned/d.total)*100).toFixed(1)+'% of total pipeline';
+  document.getElementById('s-loi').textContent = d.msaCount['Won (LOI/PO Signed)'] || 0;
+  document.getElementById('s-email').textContent = d.msaCount['Email Confirmation'] || 0;
+  const northCount = d.regCount['North'] || 0;
+  document.getElementById('s-north').textContent = northCount;
+  document.getElementById('s-north-sub').textContent = ((northCount/d.total)*100).toFixed(1)+'% of all deals';
+
+  // ── CHART 1: Go-Live Monthly ──
+  const monthOrder = ['Apr-26','May-26','Jun-26','Jul-26','Aug-26','Sep-26',
+                      'Oct-26','Nov-26','Dec-26','Jan-27','Feb-27','Mar-27'];
+  const availMonths = monthOrder.filter(m => d.goLiveMonths[m]);
+  const glVals = availMonths.map(m => d.goLiveMonths[m]||0);
+  const cumVals = glVals.reduce((acc,v,i) => { acc.push((acc[i-1]||0)+v); return acc; }, []);
+  document.getElementById('golive-chip').textContent = availMonths[0]||'' + ' – ' + (availMonths[availMonths.length-1]||'');
+
+  makeChart('goLiveChart', {
+    type:'bar',
+    data:{
+      labels: availMonths,
+      datasets:[
+        { label:'Go-Lives This Month', data:glVals,
+          backgroundColor: availMonths.map((_,i)=>`hsla(${210+i*20},80%,60%,0.75)`),
+          borderRadius:8, borderSkipped:false, yAxisID:'y' },
+        { label:'Cumulative', data:cumVals, type:'line',
+          borderColor:'#F59E0B', backgroundColor:'rgba(245,158,11,0.08)',
+          pointBackgroundColor:'#F59E0B', pointRadius:4, borderWidth:2,
+          tension:0.4, fill:false, yAxisID:'y2' }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{ color:'#64748B', font:{size:10}, boxWidth:10 } }, tooltip:TT },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#64748B',font:{size:10}} },
+        y:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#64748B',font:{size:10}},
+            title:{display:true,text:'Projects',color:'#475569',font:{size:9}} },
+        y2:{ position:'right', grid:{display:false}, ticks:{color:'#F59E0B',font:{size:10}},
+             title:{display:true,text:'Cumulative',color:'#F59E0B',font:{size:9}} }
+      }
+    }
+  });
+
+  // ── CHART 2: Revenue by Region ──
+  const regions = Object.entries(d.regRev).sort((a,b)=>b[1]-a[1]);
+  const regColors = ['rgba(59,130,246,0.82)','rgba(16,185,129,0.78)','rgba(245,158,11,0.74)','rgba(139,92,246,0.7)'];
+  makeChart('regionChart', {
+    type:'bar',
+    data:{
+      labels: regions.map(r=>r[0]),
+      datasets:[{ label:'Revenue', data:regions.map(r=>+(r[1]/10000000).toFixed(3)),
+        backgroundColor:regColors, borderRadius:8, borderSkipped:false }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>' ₹'+c.raw+' Cr'}} },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#64748B',font:{size:9},callback:v=>'₹'+v+'Cr'} },
+        y:{ grid:{display:false}, ticks:{color:'#94A3B8',font:{size:11,weight:'600'}} }
+      }
+    }
+  });
+
+  // ── CHART 3: Segment Donut ──
+  const segEntries = Object.entries(d.segCount).sort((a,b)=>b[1]-a[1]);
+  const segColors = ['rgba(59,130,246,0.85)','rgba(16,185,129,0.85)','rgba(245,158,11,0.85)','rgba(139,92,246,0.85)','rgba(239,68,68,0.8)'];
+  const segHex    = ['#3B82F6','#10B981','#F59E0B','#8B5CF6','#EF4444'];
+
+  makeChart('segmentChart', {
+    type:'doughnut',
+    data:{
+      labels: segEntries.map(s=>s[0]),
+      datasets:[{ data:segEntries.map(s=>s[1]),
+        backgroundColor: segEntries.map((_,i)=>segColors[i]||segColors[4]),
+        borderColor:'#0F1423', borderWidth:3, hoverOffset:8 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{
+        legend:{position:'bottom', labels:{color:'#64748B',font:{size:10},padding:10,boxWidth:10}},
+        tooltip:{...TT, callbacks:{label:c=>` ${c.label}: ${c.raw} (${((c.raw/d.total)*100).toFixed(1)}%)`}}
+      }
+    },
+    plugins:[{
+      id:'center',
+      beforeDraw(chart){ const {ctx,chartArea:{width,height,top,left}}=chart;
+        const cx=left+width/2, cy=top+height/2;
+        ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.font='bold 26px Inter,system-ui'; ctx.fillStyle='#F1F5F9';
+        ctx.fillText(d.total, cx, cy-7);
+        ctx.font='10px Inter,system-ui'; ctx.fillStyle='#475569';
+        ctx.fillText('DEALS', cx, cy+12); ctx.restore();
+      }
+    }]
+  });
+
+  // Segment bars
+  document.getElementById('segBars').innerHTML = buildStatBars(
+    segEntries.map((s,i)=>({ label:s[0], val:s[1], color:segHex[i]||segHex[4] }))
+  );
+
+  // ── CHART 4: MSA Status ──
+  const msaOrder = ['Won (MSA Signed)','Won (LOI/PO Signed)','Email Confirmation','LOE/PO (Signed)','Signed (SaaS)','Not Signed'];
+  const msaLabels = msaOrder.filter(k => d.msaCount[k]);
+  const msaVals   = msaLabels.map(k => d.msaCount[k]);
+  const msaBg = ['rgba(16,185,129,0.82)','rgba(59,130,246,0.78)','rgba(245,158,11,0.74)','rgba(139,92,246,0.68)','rgba(100,116,139,0.6)','rgba(239,68,68,0.7)'];
+
+  makeChart('msaChart', {
+    type:'bar',
+    data:{
+      labels: msaLabels.map(l=>l.replace('Won ','').replace('Email ','Email\n')),
+      datasets:[{ data:msaVals, backgroundColor:msaBg, borderRadius:8, borderSkipped:false }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>` ${c.raw} deals (${((c.raw/d.total)*100).toFixed(1)}%)`}} },
+      scales:{
+        x:{ grid:{display:false}, ticks:{color:'#64748B',font:{size:9}} },
+        y:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#64748B',font:{size:9}} }
+      }
+    }
+  });
+
+  // ── CHART 5: Top BUH ──
+  const topBuh = Object.entries(d.buhRev).filter(e=>e[0].trim()).sort((a,b)=>b[1]-a[1]).slice(0,7);
+  const buhColors = ['rgba(59,130,246,0.85)','rgba(139,92,246,0.8)','rgba(16,185,129,0.8)','rgba(245,158,11,0.75)','rgba(239,68,68,0.7)','rgba(100,116,139,0.65)','rgba(16,185,129,0.6)'];
+
+  makeChart('buhChart', {
+    type:'bar',
+    data:{
+      labels: topBuh.map(b=>b[0].length>14?b[0].substring(0,13)+'…':b[0]),
+      datasets:[{ label:'Revenue (₹L)', data:topBuh.map(b=>+(b[1]/100000).toFixed(2)),
+        backgroundColor:buhColors, borderRadius:6, borderSkipped:false }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>` ₹${c.raw}L`}} },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#64748B',font:{size:9},callback:v=>'₹'+v+'L'} },
+        y:{ grid:{display:false}, ticks:{color:'#94A3B8',font:{size:10}} }
+      }
+    }
+  });
+
+  // ── CHART 6: Deal Type ──
+  const recCount  = d.dealCount['Recurring']  || 0;
+  const oneCount  = d.dealCount['One Time']   || d.dealCount['One-Time'] || 0;
+  makeChart('dealTypeChart', {
+    type:'doughnut',
+    data:{
+      labels:[`Recurring (${recCount})`,`One-Time (${oneCount})`],
+      datasets:[{ data:[recCount,oneCount],
+        backgroundColor:['rgba(16,185,129,0.85)','rgba(245,158,11,0.82)'],
+        borderColor:'#0F1423', borderWidth:3, hoverOffset:6 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'60%',
+      plugins:{
+        legend:{position:'right', labels:{color:'#64748B',font:{size:10},padding:8,boxWidth:10}},
+        tooltip:{...TT, callbacks:{label:c=>` ${c.raw} (${((c.raw/d.total)*100).toFixed(1)}%)`}}
+      }
+    }
+  });
+
+  // Deal bars
+  const nbd = d.channelCount['NBD']||0, partner=d.channelCount['Partner']||0, pe=d.channelCount['PE']||0;
+  document.getElementById('dealBars').innerHTML = buildStatBars([
+    {label:'Recurring', val:recCount,  color:'#10B981'},
+    {label:'NBD',       val:nbd,       color:'#3B82F6'},
+    {label:'Partner',   val:partner,   color:'#8B5CF6'},
+    {label:'PE',        val:pe,        color:'#F59E0B'},
+  ]);
+
+  // Animate bars after DOM update
+  setTimeout(animateBars, 100);
+
+  // ── TABLE ──
+  renderTable(currentFilter);
+}
+
+/* ============================================================
+   TABLE RENDER
+   ============================================================ */
+function renderTable(filter) {
+  currentFilter = filter;
+  const tbody = document.getElementById('riskTableBody');
+  let rows = filter === 'all' ? allRows : allRows.filter(r => r.status === filter);
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="no-data">No records match this filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r,i) => {
+    const rev  = fmtRev(r.adv);
+    const isRisk = Math.abs(r.loss) > 100000;
+    const dTxt = r.delay===0 ? '—' : (r.delay>0 ? `+${r.delay}` : `${r.delay}`);
+    const dClr = r.delay<0 ? 'color:#FCA5A5' : r.delay>0 ? 'color:#FCD34D' : 'color:#64748B';
+    const badgeMap = {
+      delayed:`<span class="badge badge-delayed">🔴 Delayed</span>`,
+      pending:`<span class="badge badge-pending">🟡 Billing Pending</span>`,
+      live:   `<span class="badge badge-live">🟢 Live</span>`,
+    };
+    return `<tr class="${isRisk?'risk-row':''}" data-status="${r.status}">
+      <td style="color:var(--text-3)">${i+1}</td>
+      <td class="co-name">${r.company}</td>
+      <td>${r.segment}</td>
+      <td>${r.region}</td>
+      <td style="color:var(--text-2)">${r.buh}</td>
+      <td style="${dClr};font-weight:700;text-align:center">${dTxt}</td>
+      <td ${rev.cls}>${rev.text}</td>
+      <td style="color:var(--text-3);font-size:0.65rem;max-width:160px">${r.billing==='YES'?'✅ Billed':'⏳ Pending'}</td>
+      <td>${badgeMap[r.status]||''}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ============================================================
+   FETCH & REFRESH
+   ============================================================ */
+async function refreshData(isInitial=false) {
+  clearInterval(countdownTimer);
+  document.getElementById('refresh-countdown').textContent = 'Refreshing…';
+  document.getElementById('errorBanner').classList.remove('show');
+
+  try {
+    const resp = await fetch(SHEET_CSV_URL + '&_t=' + Date.now());
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const text = await resp.text();
+
+    if (isInitial) setLoaderProgress(70, 'Parsing data…');
+
+    const parsed = Papa.parse(text, { skipEmptyLines: true });
+    const rows = parsed.data;
+
+    // Find header row (contains "Company Name")
+    let headerIdx = rows.findIndex(r => r.some(c => c.includes('Company Name') || c.includes('CRM ID')));
+    if (headerIdx === -1) headerIdx = 0;
+    const dataRows = rows.slice(headerIdx + 1);
+
+    if (isInitial) setLoaderProgress(90, 'Building dashboard…');
+
+    const stats = processData(dataRows);
+    if (stats) {
+      renderDashboard(stats);
+      const now = new Date();
+      document.getElementById('last-fetched').textContent =
+        'Updated: ' + now.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'});
+    } else {
+      throw new Error('Could not parse sheet data');
+    }
+
+    if (isInitial) {
+      setLoaderProgress(100, 'Dashboard ready!');
+      setTimeout(hideLoader, 500);
+    }
+  } catch(err) {
+    console.error('Fetch error:', err);
+    document.getElementById('errorBanner').classList.add('show');
+    document.getElementById('errorMsg').textContent =
+      'Could not connect to Google Sheets (' + err.message + '). Please check the sheet is published. Showing cached data.';
+    if (isInitial) {
+      setLoaderProgress(100, 'Using fallback data…');
+      renderFallback();
+      setTimeout(hideLoader, 800);
+    }
+  } finally {
+    startCountdown();
+  }
+}
+
+/* ============================================================
+   FALLBACK DATA (from original Excel, if Sheet unreachable)
+   ============================================================ */
+function renderFallback() {
+  const fallback = {
+    total:81, totalAdv:57981664, totalCrm:107156325,
+    billingYes:13, billingNo:68,
+    segCount:{'Payroll':39,'Compliance':37,'Payroll/Compliance':4,'Payroll/Qandle':1},
+    regCount:{'North':56,'West':12,'South':13},
+    regRev:{'North':43177965,'West':8827260,'South':5976439},
+    channelCount:{'NBD':52,'Partner':21,'PE':8},
+    msaCount:{'Won (MSA Signed)':49,'Won (LOI/PO Signed)':15,'Email Confirmation':14,'Signed (SaaS)':1,'LOE/PO (Signed)':1,'Not Signed':1},
+    intCount:{'Integrated':35,'Independent':46},
+    dealCount:{'Recurring':75,'One Time':6},
+    goLiveMonths:{'Apr-26':33,'May-26':9,'Jun-26':16,'Jul-26':3,'Aug-26':2,'Sep-26':3},
+    buhRev:{'Chandrashekar':10537920,'Prabhat Kumar':9777492,'Lalit':9234400,'Sanjeev Sinha':4829000,'Nitin Tiwari':4776300,'Amar BR':2978000,'Davinder Dhiman':2539000},
+    delayed:2, onTrack:38, riskAmt:438678
+  };
+  allRows = [
+    {company:'Ping Identity India',segment:'Payroll',region:'North',buh:'Deepchand',delay:-6,adv:355919,loss:-166578,reason:'Cloudpay delay',billing:'NO',msa:'Won (LOI/PO Signed)',status:'delayed'},
+    {company:'Kajaria — Payroll',segment:'Payroll',region:'North',buh:'YTD',delay:1,adv:2335000,loss:180000,reason:'Internal delay (Mynd)',billing:'NO',msa:'Won (LOI/PO Signed)',status:'delayed'},
+    {company:'Shree NM Electricals',segment:'Compliance',region:'West',buh:'Chandrashekar',delay:-2,adv:749000,loss:-116500,reason:'Client data not shared',billing:'NO',msa:'Won (MSA Signed)',status:'pending'},
+    {company:'Embassy Group BOCW',segment:'Compliance',region:'North',buh:'Sanjeev Sinha',delay:-1,adv:778000,loss:-155600,reason:'Partial monthly activity',billing:'NO',msa:'LOE/PO (Signed)',status:'pending'},
+    {company:'Just Dial Limited',segment:'Compliance',region:'West',buh:'Chandrashekar & RR',delay:-2,adv:2386960,loss:0,reason:'MSA not signed; June-26 start',billing:'NO',msa:'Won (MSA Signed)',status:'pending'},
+    {company:'Samsung',segment:'Compliance',region:'North',buh:'Davinder Dhiman',delay:-3,adv:767000,loss:0,reason:'Client vendor issue',billing:'YES',msa:'Won (MSA Signed)',status:'live'},
+    {company:'Nomura',segment:'Payroll',region:'North',buh:'Vinod',delay:-5,adv:720000,loss:-250000,reason:'Client end delay',billing:'NO',msa:'Won (MSA Signed)',status:'live'},
+    {company:'PNB Housing — Payroll',segment:'Payroll',region:'North',buh:'Tarun',delay:-5,adv:628000,loss:-220000,reason:'Client end delay',billing:'NO',msa:'Won (MSA Signed)',status:'pending'},
+  ];
+  renderDashboard(fallback);
+  document.getElementById('last-fetched').textContent = 'Fallback data (offline)';
+}
+
+/* ============================================================
+   FILTER BUTTONS
+   ============================================================ */
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTable(btn.dataset.filter);
+  });
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+window.addEventListener('load', () => {
+  setLoaderProgress(20, 'Connecting to Google Sheets…');
+  setTimeout(() => setLoaderProgress(45, 'Downloading data…'), 300);
+  refreshData(true);
+});
+</script>
+</body>
+</html>
